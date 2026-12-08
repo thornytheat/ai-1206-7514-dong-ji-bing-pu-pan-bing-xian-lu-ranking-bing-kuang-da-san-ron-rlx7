@@ -63,6 +63,27 @@ $$S_{\text{final}} = w_{\text{safety}} \cdot p_{\text{safety}} + w_{\text{fresh}
 - `EMPTY_PREDICTIONS`：预测序列为空，指标记 `0.0` 并计入 `empty_predictions_count`。
 - `ALL_NEGATIVE_BUCKET`：预测与相关集均非空但命中数为 `0`，计入 `all_negative_bucket_count`。
 
+### 2.6 冰段排单分配 (`pitch_book_alloc`)
+
+**申请单 (`BookingApplication`)**：`request_id`（幂等键）、`team_id`、`candidates`（融冰重排后合格冰段，偏好降序）、`slot_start_utc`/`slot_end_utc`（半开时段）、`depart_by_utc`（出发时限）、可选 `cohort_id` + `cohort_expected`（同批决策组与预期申请数）。
+
+**确认号**：`confirmation_no = "ICF-" + SHA256(request_id)[:12]`，确定性派生——同一申请重试复现同一确认号，不新增确认，且可随时按 `request_id`/`order_id`/`confirmation_no` 查原单当前状态；同 `request_id` 不同载荷报 `IDEMPOTENCY_PAYLOAD_MISMATCH`。
+
+**订单状态机**：
+```
+PENDING --(无冲突)--> CONFIRMED --(request_cancel)--> CANCEL_PENDING --(settle)--> CANCELLED
+PENDING --(候选齐/到决策时限)--> CONFIRMED | WAITLISTED --(释放)--> CONFIRMED
+PENDING / WAITLISTED --(超过 depart_by)--> EXPIRED
+```
+- 占用判定：状态 ∈ {`CONFIRMED`, `CANCEL_PENDING`} 且冰段相同、时段半开重叠（`start_a < end_b ∧ start_b < end_a`）。**取消未落账，原单照常占用冰段**；落账与候补提升在同一 `BEGIN IMMEDIATE` 事务内完成。
+- 候补提升顺序：按 `(submitted_at, seq_no)` 先到先接；提升不换确认号。
+
+**分配时机（何时定下分配）**：`decision_due = depart_by - decision_lead`（默认 45 分钟）。每次状态变更后在单事务内执行分配扫描：
+1. `EXPIRED` 清理：超过 `depart_by` 仍未定的单。
+2. 候补提升：有空闲候选冰段的候补单按 FIFO 接上（`WAITLIST_PROMOTION`）。
+3. 批量决策点：到达 `decision_due` 的单（`DEADLINE_DUE`，临出发强制即定，不等候选齐）与同批申请数达到 `cohort_expected` 的组（`COHORT_COMPLETE`，候选齐统一定）。批内按 **(可行候选数, depart_by, 提交时间) 升序** 稀缺优先贪心匹配，使只剩一条合格线路的队先定；未匹配者转 `WAITLISTED`。
+4. 快速通道（`FAST_PATH`）：不在未齐批次内的待定单即来即定；若其首选冰段是另一待定队的**唯一**可行候选且时段重叠，则让位到自身次优候选，无备选则保持 `PENDING` 至决策时限。
+
 ## 3. 错误码表
 | 错误码 | 触发条件 | 对应模块 |
 |---|---|---|
@@ -74,3 +95,9 @@ $$S_{\text{final}} = w_{\text{safety}} \cdot p_{\text{safety}} + w_{\text{fresh}
 | `STALE_VERSION_CONFLICT` | 发布/回滚携带过期版本号 | `crag_policy_vault` |
 | `DB_PATH_UNWRITABLE` | 存储路径被普通文件阻断，切入内存降级 | `crag_wal_store` / `crag_policy_vault` |
 | `JOURNAL_CHAIN_BROKEN` | 哈希链校验发现篡改或断链 | `icefall_rank_log` |
+| `INVALID_BOOKING_REQUEST` | 排单申请缺字段或 `cohort_expected` 无 `cohort_id` | `pitch_book_alloc` |
+| `EMPTY_CANDIDATE_LIST` | 申请未携带任何融冰重排后候选冰段 | `pitch_book_alloc` |
+| `INVALID_SLOT_WINDOW` | 时段无法解析或 `slot_end <= slot_start` | `pitch_book_alloc` |
+| `IDEMPOTENCY_PAYLOAD_MISMATCH` | 同 `request_id` 重试但载荷不一致 | `pitch_book_alloc` |
+| `ORDER_NOT_FOUND` | 按 `order_id`/`request_id`/`confirmation_no` 查无此单 | `pitch_book_alloc` |
+| `CANCEL_NOT_REQUESTED` | 未先 `request_cancel` 直接 `settle` | `pitch_book_alloc` |

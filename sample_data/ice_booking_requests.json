@@ -1,0 +1,122 @@
+{
+  "scenario_id": "dawn-cohort-2026-01-18",
+  "description": "清晨同批申请：单候选队保护、临出发即定、取消两阶段落账与候补接上",
+  "steps": [
+    {
+      "step": 1,
+      "action": "apply",
+      "now_utc": "2026-01-18T05:00:00Z",
+      "note": "TEAM-ORIOLE 只剩 MYL-BLUE-PILLAR 一条合格线路，声明同批 DAWN-20260118 预期 2 队，先待定等候选齐",
+      "application": {
+        "request_id": "REQ-ORIOLE-0118",
+        "team_id": "TEAM-ORIOLE",
+        "candidates": ["MYL-BLUE-PILLAR"],
+        "slot_start_utc": "2026-01-18T06:00:00Z",
+        "slot_end_utc": "2026-01-18T10:00:00Z",
+        "depart_by_utc": "2026-01-18T11:00:00Z",
+        "cohort_id": "DAWN-20260118",
+        "cohort_expected": 2
+      }
+    },
+    {
+      "step": 2,
+      "action": "apply",
+      "now_utc": "2026-01-18T05:05:00Z",
+      "note": "TEAM-FALCON 多候选，同批到达后候选齐：稀缺优先匹配让 ORIOLE 定 MYL-BLUE-PILLAR，FALCON 让位到 SQG-MIRROR-P1",
+      "application": {
+        "request_id": "REQ-FALCON-0118",
+        "team_id": "TEAM-FALCON",
+        "candidates": ["MYL-BLUE-PILLAR", "SQG-MIRROR-P1"],
+        "slot_start_utc": "2026-01-18T07:00:00Z",
+        "slot_end_utc": "2026-01-18T11:00:00Z",
+        "depart_by_utc": "2026-01-18T11:30:00Z",
+        "cohort_id": "DAWN-20260118",
+        "cohort_expected": 2
+      }
+    },
+    {
+      "step": 3,
+      "action": "apply",
+      "now_utc": "2026-01-18T05:30:00Z",
+      "note": "TEAM-IBEX 临出发（决策时限 05:30 已到），不在批内也立即出单，不被等候选齐耽误",
+      "application": {
+        "request_id": "REQ-IBEX-0118",
+        "team_id": "TEAM-IBEX",
+        "candidates": ["BPG-COULOIR-P1"],
+        "slot_start_utc": "2026-01-18T06:00:00Z",
+        "slot_end_utc": "2026-01-18T09:00:00Z",
+        "depart_by_utc": "2026-01-18T06:15:00Z"
+      }
+    },
+    {
+      "step": 4,
+      "action": "apply",
+      "now_utc": "2026-01-18T05:40:00Z",
+      "note": "TEAM-KESTREL 只要 MYL-BLUE-PILLAR，与 ORIOLE 时段重叠，先待定等决策时限",
+      "application": {
+        "request_id": "REQ-KESTREL-0118",
+        "team_id": "TEAM-KESTREL",
+        "candidates": ["MYL-BLUE-PILLAR"],
+        "slot_start_utc": "2026-01-18T08:00:00Z",
+        "slot_end_utc": "2026-01-18T12:00:00Z",
+        "depart_by_utc": "2026-01-18T12:30:00Z"
+      }
+    },
+    {
+      "step": 5,
+      "action": "cancel",
+      "request_id": "REQ-ORIOLE-0118",
+      "now_utc": "2026-01-18T06:00:00Z",
+      "note": "ORIOLE 申请取消：取消未落账，状态 CANCEL_PENDING，原单照常占用 MYL-BLUE-PILLAR"
+    },
+    {
+      "step": 6,
+      "action": "apply",
+      "now_utc": "2026-01-18T06:05:00Z",
+      "note": "TEAM-CRANE 此时申请同一冰段仍定不到（取消没落账，冰段仍被占用）",
+      "application": {
+        "request_id": "REQ-CRANE-0118",
+        "team_id": "TEAM-CRANE",
+        "candidates": ["MYL-BLUE-PILLAR"],
+        "slot_start_utc": "2026-01-18T08:00:00Z",
+        "slot_end_utc": "2026-01-18T10:00:00Z",
+        "depart_by_utc": "2026-01-18T12:00:00Z"
+      }
+    },
+    {
+      "step": 7,
+      "action": "apply",
+      "now_utc": "2026-01-18T06:15:00Z",
+      "note": "ORIOLE 同一申请重试：不新增确认，返回原单当前状态 CANCEL_PENDING",
+      "application": {
+        "request_id": "REQ-ORIOLE-0118",
+        "team_id": "TEAM-ORIOLE",
+        "candidates": ["MYL-BLUE-PILLAR"],
+        "slot_start_utc": "2026-01-18T06:00:00Z",
+        "slot_end_utc": "2026-01-18T10:00:00Z",
+        "depart_by_utc": "2026-01-18T11:00:00Z",
+        "cohort_id": "DAWN-20260118",
+        "cohort_expected": 2
+      }
+    },
+    {
+      "step": 8,
+      "action": "sweep",
+      "now_utc": "2026-01-18T11:50:00Z",
+      "note": "调度扫描：KESTREL 与 CRANE 的决策时限已过，转入候补排队"
+    },
+    {
+      "step": 9,
+      "action": "settle",
+      "request_id": "REQ-ORIOLE-0118",
+      "now_utc": "2026-01-18T11:55:00Z",
+      "note": "取消落账：MYL-BLUE-PILLAR 释放，候补按提交先后接上——KESTREL 先于 CRANE 获得确认"
+    },
+    {
+      "step": 10,
+      "action": "query",
+      "request_id": "REQ-KESTREL-0118",
+      "note": "验收：KESTREL 已确认并带确认号；CRANE 仍候补"
+    }
+  ]
+}

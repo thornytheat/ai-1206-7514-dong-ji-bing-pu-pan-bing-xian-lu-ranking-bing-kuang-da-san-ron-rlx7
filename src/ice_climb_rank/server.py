@@ -12,6 +12,12 @@ from .alpinist_ctx_prep.contracts import AlpinistContextError
 from .crag_policy_vault.contracts import CragPolicyError, StalePolicyVersionError
 from .ice_ndcg_eval.contracts import IceEvalInputError
 from .pipeline import IceClimbPipeline
+from .pitch_book_alloc.contracts import (
+    BookingNotFoundError,
+    CancelStateError,
+    IdempotencyMismatchError,
+    PitchBookAllocError,
+)
 
 ROUTE_MANIFEST: tuple[dict[str, str], ...] = (
     {"method": "GET", "path": "/healthz", "summary": "Liveness and active crag policy status"},
@@ -22,6 +28,12 @@ ROUTE_MANIFEST: tuple[dict[str, str], ...] = (
     {"method": "POST", "path": "/api/v1/pitches/rank", "summary": "Rank, scatter, and melt-filter icefall pitches"},
     {"method": "GET", "path": "/api/v1/journal/verify", "summary": "Verify SHA-256 ranking journal hash chain"},
     {"method": "POST", "path": "/api/v1/eval/ndcg", "summary": "Run empty-safe NDCG@k, MRR, and Recall@k evaluation"},
+    {"method": "POST", "path": "/api/v1/booking/apply", "summary": "Submit idempotent team booking application"},
+    {"method": "POST", "path": "/api/v1/booking/query", "summary": "Query current status of an existing booking order"},
+    {"method": "POST", "path": "/api/v1/booking/cancel", "summary": "Request two-phase cancellation (slot stays occupied)"},
+    {"method": "POST", "path": "/api/v1/booking/settle", "summary": "Settle cancellation and promote waitlist"},
+    {"method": "POST", "path": "/api/v1/booking/sweep", "summary": "Run allocation sweep at an explicit UTC time"},
+    {"method": "GET", "path": "/api/v1/booking/orders", "summary": "List booking orders, optionally filtered by status"},
 )
 
 
@@ -104,6 +116,13 @@ class IceClimbRequestHandler(BaseHTTPRequestHandler):
                 {"verification": report.to_dict(), "entries": entries},
             )
             return
+        if path == "/api/v1/booking/orders":
+            query = urlparse(self.path).query
+            params = dict(p.split("=", 1) for p in query.split("&") if "=" in p)
+            status = params.get("status")
+            orders = [o.to_dict() for o in pipe.list_bookings(status=status)]
+            self._send_json(HTTPStatus.OK, {"orders": orders, "count": len(orders)})
+            return
         self._send_json(
             HTTPStatus.NOT_FOUND,
             {"error_code": "ROUTE_NOT_FOUND", "error": f"Unknown GET path: {path}"},
@@ -171,6 +190,46 @@ class IceClimbRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(HTTPStatus.OK, summary.to_dict())
                 return
 
+            if path == "/api/v1/booking/apply":
+                application = body.get("application", body)
+                if not isinstance(application, dict):
+                    raise ValueError("application must be an object")
+                result = pipe.submit_booking(application, now_utc=body.get("now_utc"))
+                self._send_json(HTTPStatus.OK, result)
+                return
+
+            if path == "/api/v1/booking/query":
+                order = pipe.get_booking(
+                    order_id=body.get("order_id"),
+                    request_id=body.get("request_id"),
+                    confirmation_no=body.get("confirmation_no"),
+                )
+                self._send_json(HTTPStatus.OK, {"order": order.to_dict()})
+                return
+
+            if path == "/api/v1/booking/cancel":
+                order = pipe.cancel_booking(
+                    order_id=body.get("order_id"),
+                    request_id=body.get("request_id"),
+                    now_utc=body.get("now_utc"),
+                )
+                self._send_json(HTTPStatus.OK, {"order": order.to_dict()})
+                return
+
+            if path == "/api/v1/booking/settle":
+                result = pipe.settle_booking_cancel(
+                    order_id=body.get("order_id"),
+                    request_id=body.get("request_id"),
+                    now_utc=body.get("now_utc"),
+                )
+                self._send_json(HTTPStatus.OK, result)
+                return
+
+            if path == "/api/v1/booking/sweep":
+                report = pipe.sweep_bookings(now_utc=body.get("now_utc"))
+                self._send_json(HTTPStatus.OK, report.to_dict())
+                return
+
             self._send_json(
                 HTTPStatus.NOT_FOUND,
                 {"error_code": "ROUTE_NOT_FOUND", "error": f"Unknown POST path: {path}"},
@@ -185,7 +244,17 @@ class IceClimbRequestHandler(BaseHTTPRequestHandler):
                     "actual_version": exc.actual_version,
                 },
             )
-        except (AlpinistContextError, CragPolicyError, IceEvalInputError, ValueError, KeyError, TypeError) as exc:
+        except BookingNotFoundError as exc:
+            self._send_json(
+                HTTPStatus.NOT_FOUND,
+                {"error_code": exc.code, "error": exc.message},
+            )
+        except (IdempotencyMismatchError, CancelStateError) as exc:
+            self._send_json(
+                HTTPStatus.CONFLICT,
+                {"error_code": exc.code, "error": exc.message},
+            )
+        except (AlpinistContextError, CragPolicyError, IceEvalInputError, PitchBookAllocError, ValueError, KeyError, TypeError) as exc:
             self._send_json(
                 HTTPStatus.BAD_REQUEST,
                 {

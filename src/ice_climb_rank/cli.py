@@ -42,6 +42,15 @@ def _build_parser() -> argparse.ArgumentParser:
     eval_p = sub.add_parser("eval", help="Evaluate offline NDCG@k, MRR, and Recall@k")
     eval_p.add_argument("--eval-file", default=None, help="Optional JSON file with eval queries")
     eval_p.add_argument("--k", type=int, default=None)
+
+    book_p = sub.add_parser("booking", help="Team pitch-slot booking: apply, query, cancel, settle, sweep")
+    book_p.add_argument("action", choices=["apply", "query", "cancel", "settle", "sweep", "list", "demo"])
+    book_p.add_argument("--input", default=None, help="JSON file with the booking application")
+    book_p.add_argument("--request-id", default=None)
+    book_p.add_argument("--order-id", default=None)
+    book_p.add_argument("--confirmation-no", default=None)
+    book_p.add_argument("--status", default=None, help="Filter for list action")
+    book_p.add_argument("--now", default=None, help="Explicit UTC time for the operation")
     return parser
 
 
@@ -104,6 +113,36 @@ def _handle_eval(pipe: IceClimbPipeline, args: argparse.Namespace) -> dict[str, 
     return summary.to_dict()
 
 
+def _handle_booking(pipe: IceClimbPipeline, args: argparse.Namespace) -> dict[str, Any]:
+    if args.action == "demo":
+        return pipe.run_booking_demo()
+    if args.action == "apply":
+        if not args.input:
+            raise ValueError("booking apply requires --input JSON file")
+        application = json.loads(Path(args.input).read_text(encoding="utf-8"))
+        return pipe.submit_booking(application, now_utc=args.now)
+    if args.action == "query":
+        order = pipe.get_booking(
+            order_id=args.order_id,
+            request_id=args.request_id,
+            confirmation_no=args.confirmation_no,
+        )
+        return {"order": order.to_dict()}
+    if args.action == "cancel":
+        order = pipe.cancel_booking(
+            order_id=args.order_id, request_id=args.request_id, now_utc=args.now
+        )
+        return {"order": order.to_dict()}
+    if args.action == "settle":
+        return pipe.settle_booking_cancel(
+            order_id=args.order_id, request_id=args.request_id, now_utc=args.now
+        )
+    if args.action == "sweep":
+        return pipe.sweep_bookings(now_utc=args.now).to_dict()
+    orders = pipe.list_bookings(status=args.status)
+    return {"orders": [o.to_dict() for o in orders], "count": len(orders)}
+
+
 def run_cli(argv: Sequence[str] | None = None) -> tuple[int, dict[str, Any]]:
     parser = _build_parser()
     args = parser.parse_args(list(argv) if argv is not None else None)
@@ -119,6 +158,8 @@ def run_cli(argv: Sequence[str] | None = None) -> tuple[int, dict[str, Any]]:
             return 0, _handle_policy(pipe, args)
         if args.command == "eval":
             return 0, _handle_eval(pipe, args)
+        if args.command == "booking":
+            return 0, _handle_booking(pipe, args)
         return 2, {"error_code": "UNKNOWN_COMMAND", "error": f"Unknown command {args.command}"}
     except Exception as exc:
         return 1, {

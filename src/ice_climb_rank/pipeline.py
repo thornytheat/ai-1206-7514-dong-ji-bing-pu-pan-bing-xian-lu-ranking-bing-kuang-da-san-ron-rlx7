@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import tempfile
+from datetime import timedelta
 from pathlib import Path
 from typing import Any, Sequence
 
@@ -24,6 +25,13 @@ from .icethick_welford_norm import (
     WelfordFeatureSnapshot,
 )
 from .melt_age_rerank import MeltAgeRerankService
+from .melt_age_rerank.service import to_utc_datetime
+from .pitch_book_alloc import (
+    BookAllocPolicy,
+    BookingOrder,
+    BookingSweepReport,
+    PitchBookAllocService,
+)
 from .pitch_safety_ranker import PitchSafetyInput, PitchSafetyRankerService
 
 
@@ -69,6 +77,7 @@ class IceClimbPipeline:
             rank_logger=self.rank_log,
         )
         self.ndcg_eval = IceNdcgEvalService()
+        self.book_alloc = PitchBookAllocService(store=self.store, policy=BookAllocPolicy())
         self.baseline_snapshot: WelfordFeatureSnapshot | None = None
         if self.seed_pitches:
             self.baseline_snapshot = self._fit_welford_on_dicts(self.seed_pitches)
@@ -293,6 +302,112 @@ class IceClimbPipeline:
             }
         k = k_override if k_override is not None else int(data.get("k", 4))
         return self.ndcg_eval.evaluate_suite(data.get("queries", []), k=k)
+
+    def submit_booking(
+        self, payload: dict[str, Any], now_utc: str | None = None
+    ) -> dict[str, Any]:
+        """Submit a team booking application.
+
+        When ``guide_request`` is present, the candidate list is derived from
+        the melt-rerank final schedule so allocation always works on the
+        team's post-rerank eligible pitches.
+        """
+        application = dict(payload)
+        guide_req = application.pop("guide_request", None)
+        if guide_req is not None:
+            ranked = self.rank_pitches(dict(guide_req))
+            application.setdefault(
+                "candidates", [p["pitch_id"] for p in ranked["final_schedule"]]
+            )
+            climb_dt = to_utc_datetime(str(guide_req["climb_time_utc"]))
+            application.setdefault("slot_start_utc", climb_dt.isoformat().replace("+00:00", "Z"))
+            slot_end = climb_dt + timedelta(
+                minutes=self.book_alloc.policy.default_slot_duration_minutes
+            )
+            application.setdefault("slot_end_utc", slot_end.isoformat().replace("+00:00", "Z"))
+        return self.book_alloc.submit_application(application, now_utc=now_utc)
+
+    def get_booking(
+        self,
+        *,
+        order_id: str | None = None,
+        request_id: str | None = None,
+        confirmation_no: str | None = None,
+    ) -> BookingOrder:
+        return self.book_alloc.get_order(
+            order_id=order_id, request_id=request_id, confirmation_no=confirmation_no
+        )
+
+    def list_bookings(self, status: str | None = None) -> list[BookingOrder]:
+        return self.book_alloc.list_orders(status=status)
+
+    def cancel_booking(
+        self,
+        *,
+        order_id: str | None = None,
+        request_id: str | None = None,
+        now_utc: str | None = None,
+    ) -> BookingOrder:
+        return self.book_alloc.request_cancel(
+            order_id=order_id, request_id=request_id, now_utc=now_utc
+        )
+
+    def settle_booking_cancel(
+        self,
+        *,
+        order_id: str | None = None,
+        request_id: str | None = None,
+        now_utc: str | None = None,
+    ) -> dict[str, Any]:
+        return self.book_alloc.settle_cancel(
+            order_id=order_id, request_id=request_id, now_utc=now_utc
+        )
+
+    def sweep_bookings(self, now_utc: str | None = None) -> BookingSweepReport:
+        return self.book_alloc.run_sweep(now_utc=now_utc)
+
+    def run_booking_demo(self) -> dict[str, Any]:
+        """Scripted acceptance scenario: cohort batching, deadline fast-track,
+        two-phase cancel, and waitlist promotion after settlement."""
+        data = self._load_json_optional(self.sample_dir / "ice_booking_requests.json") or {}
+        steps: list[dict[str, Any]] = []
+        for step in data.get("steps", []):
+            action = str(step.get("action", ""))
+            now = step.get("now_utc")
+            try:
+                if action == "apply":
+                    result: Any = self.submit_booking(dict(step["application"]), now_utc=now)
+                elif action == "query":
+                    result = self.get_booking(request_id=str(step["request_id"])).to_dict()
+                elif action == "cancel":
+                    result = self.cancel_booking(
+                        request_id=str(step["request_id"]), now_utc=now
+                    ).to_dict()
+                elif action == "settle":
+                    result = self.settle_booking_cancel(
+                        request_id=str(step["request_id"]), now_utc=now
+                    )
+                elif action == "sweep":
+                    result = self.sweep_bookings(now_utc=now).to_dict()
+                else:
+                    result = {"error_code": "UNKNOWN_STEP", "error": f"unknown action {action!r}"}
+                steps.append({"step": step.get("step"), "action": action, "result": result})
+            except Exception as exc:
+                steps.append(
+                    {
+                        "step": step.get("step"),
+                        "action": action,
+                        "result": {
+                            "error_code": getattr(exc, "code", type(exc).__name__),
+                            "error": str(exc),
+                        },
+                    }
+                )
+        return {
+            "mode": "booking_demo",
+            "steps": steps,
+            "final_orders": [o.to_dict() for o in self.list_bookings()],
+        }
 
     def get_active_policy(self) -> PolicyVersionSnapshot:
         return self.policy_vault.get_active_policy()

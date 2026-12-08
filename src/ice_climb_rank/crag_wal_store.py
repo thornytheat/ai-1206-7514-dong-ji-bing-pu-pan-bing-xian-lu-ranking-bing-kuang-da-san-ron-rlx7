@@ -107,6 +107,41 @@ class CragWalStore:
                 )
                 """
             )
+            self._conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS ice_booking_orders (
+                    order_id TEXT PRIMARY KEY,
+                    request_id TEXT NOT NULL UNIQUE,
+                    team_id TEXT NOT NULL,
+                    confirmation_no TEXT NOT NULL UNIQUE,
+                    status TEXT NOT NULL,
+                    cohort_id TEXT,
+                    cohort_expected INTEGER,
+                    slot_start_utc TEXT NOT NULL,
+                    slot_end_utc TEXT NOT NULL,
+                    depart_by_utc TEXT NOT NULL,
+                    decision_due_utc TEXT NOT NULL,
+                    assigned_pitch_id TEXT,
+                    candidates_json TEXT NOT NULL,
+                    request_hash TEXT NOT NULL,
+                    submitted_at_utc TEXT NOT NULL,
+                    decided_at_utc TEXT,
+                    updated_at_utc TEXT NOT NULL,
+                    seq_no INTEGER NOT NULL
+                )
+                """
+            )
+            self._conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS ice_booking_events (
+                    event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    order_id TEXT NOT NULL,
+                    event_type TEXT NOT NULL,
+                    detail_json TEXT NOT NULL,
+                    created_at_utc TEXT NOT NULL
+                )
+                """
+            )
 
     @property
     def status(self) -> WalStoreStatus:

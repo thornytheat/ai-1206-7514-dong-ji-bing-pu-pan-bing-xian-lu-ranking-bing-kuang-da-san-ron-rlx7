@@ -208,6 +208,171 @@ class TestEndToEnd(unittest.TestCase):
         finally:
             pipe.close()
 
+    def test_booking_demo_scenario_acceptance(self) -> None:
+        pipe = IceClimbPipeline()
+        try:
+            demo = pipe.run_booking_demo()
+            self.assertEqual(demo["mode"], "booking_demo")
+            self.assertEqual(len(demo["steps"]), 10)
+
+            # 候选齐后统一定：单候选 ORIOLE 拿 MYL-BLUE-PILLAR，多候选 FALCON 让位
+            oriole = pipe.get_booking(request_id="REQ-ORIOLE-0118")
+            falcon = pipe.get_booking(request_id="REQ-FALCON-0118")
+            self.assertEqual(falcon.assigned_pitch_id, "SQG-MIRROR-P1")
+            self.assertEqual(falcon.status, "CONFIRMED")
+
+            # 临出发即定：IBEX 未被等候选齐耽误
+            ibex = pipe.get_booking(request_id="REQ-IBEX-0118")
+            self.assertEqual(ibex.status, "CONFIRMED")
+            ibex_triggers = [e.detail.get("trigger") for e in ibex.events if e.event_type == "CONFIRMED"]
+            self.assertEqual(ibex_triggers, ["DEADLINE_DUE"])
+
+            # 同一申请重试不新增确认，仍可查到原单当前状态
+            retry_step = demo["steps"][6]["result"]
+            self.assertTrue(retry_step["idempotent_replay"])
+            self.assertEqual(retry_step["order"]["status"], "CANCEL_PENDING")
+            self.assertEqual(retry_step["order"]["confirmation_no"], oriole.confirmation_no)
+            self.assertEqual(len(demo["final_orders"]), 5)
+
+            # 取消落账后候补接上：KESTREL 先于 CRANE 拿到释放的冰段
+            self.assertEqual(oriole.status, "CANCELLED")
+            kestrel = pipe.get_booking(request_id="REQ-KESTREL-0118")
+            crane = pipe.get_booking(request_id="REQ-CRANE-0118")
+            self.assertEqual(kestrel.status, "CONFIRMED")
+            self.assertEqual(kestrel.assigned_pitch_id, "MYL-BLUE-PILLAR")
+            self.assertEqual(crane.status, "WAITLISTED")
+            kestrel_triggers = [e.detail.get("trigger") for e in kestrel.events if e.event_type == "CONFIRMED"]
+            self.assertEqual(kestrel_triggers, ["WAITLIST_PROMOTION"])
+        finally:
+            pipe.close()
+
+    def test_submit_booking_derives_candidates_from_melt_rerank(self) -> None:
+        pipe = IceClimbPipeline()
+        try:
+            payload = {
+                "request_id": "REQ-GUIDE-01",
+                "team_id": "TEAM-GUIDE",
+                "depart_by_utc": "2026-01-18T12:00:00Z",
+                "guide_request": {
+                    "guide_id": "GUIDE-BOOK",
+                    "max_wi_grade": "WI5",
+                    "style_preference": "ALPINE_ANY",
+                    "freezing_level_m": 3800.0,
+                    "climb_time_utc": "2026-01-18T03:00:00Z",
+                    "top_k": 4,
+                },
+            }
+            result = pipe.submit_booking(payload, now_utc="2026-01-18T01:00:00Z")
+            order = result["order"]
+            self.assertEqual(order["status"], "CONFIRMED")
+            self.assertTrue(order["confirmation_no"].startswith("ICF-"))
+            self.assertIn(order["assigned_pitch_id"], order["candidates"])
+            self.assertEqual(order["slot_start_utc"], "2026-01-18T03:00:00Z")
+            self.assertEqual(order["slot_end_utc"], "2026-01-18T05:00:00Z")
+
+            # 候选必须来自融冰重排后的存活冰段（与直接精排结果一致）
+            ranked = pipe.rank_pitches(payload["guide_request"])
+            expected = [p["pitch_id"] for p in ranked["final_schedule"]]
+            self.assertEqual(order["candidates"], expected)
+        finally:
+            pipe.close()
+
+    def test_http_booking_endpoints_full_lifecycle(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            db = str(Path(tmp) / "http_booking.sqlite")
+            srv = create_server(host="127.0.0.1", port=0, db_path=db)
+            port = srv.server_address[1]
+            thread = threading.Thread(target=srv.serve_forever, daemon=True)
+            thread.start()
+            base = f"http://127.0.0.1:{port}"
+
+            def _post(path: str, payload: dict) -> tuple[int, dict]:
+                req = urllib.request.Request(
+                    f"{base}{path}",
+                    data=json.dumps(payload).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                try:
+                    with urllib.request.urlopen(req, timeout=3) as resp:
+                        return resp.status, json.loads(resp.read().decode("utf-8"))
+                except urllib.error.HTTPError as err:
+                    return err.code, json.loads(err.read().decode("utf-8"))
+
+            try:
+                application = {
+                    "request_id": "REQ-HTTP-1",
+                    "team_id": "TEAM-HTTP",
+                    "candidates": ["MYL-BLUE-PILLAR"],
+                    "slot_start_utc": "2026-01-18T06:00:00Z",
+                    "slot_end_utc": "2026-01-18T10:00:00Z",
+                    "depart_by_utc": "2026-01-18T12:00:00Z",
+                }
+                code, applied = _post(
+                    "/api/v1/booking/apply",
+                    {"application": application, "now_utc": "2026-01-18T05:00:00Z"},
+                )
+                self.assertEqual(code, 200)
+                self.assertEqual(applied["order"]["status"], "CONFIRMED")
+                conf_no = applied["order"]["confirmation_no"]
+                self.assertTrue(conf_no.startswith("ICF-"))
+
+                # 重试同一申请：幂等回放，不新增确认
+                code, replay = _post(
+                    "/api/v1/booking/apply",
+                    {"application": application, "now_utc": "2026-01-18T05:01:00Z"},
+                )
+                self.assertEqual(code, 200)
+                self.assertTrue(replay["idempotent_replay"])
+                self.assertEqual(replay["order"]["confirmation_no"], conf_no)
+
+                # 同 request_id 不同载荷：409
+                changed = dict(application, candidates=["SQG-MIRROR-P1"])
+                code, mismatch = _post("/api/v1/booking/apply", {"application": changed})
+                self.assertEqual(code, 409)
+                self.assertEqual(mismatch["error_code"], "IDEMPOTENCY_PAYLOAD_MISMATCH")
+
+                # 查询原单当前状态
+                code, queried = _post("/api/v1/booking/query", {"request_id": "REQ-HTTP-1"})
+                self.assertEqual(code, 200)
+                self.assertEqual(queried["order"]["status"], "CONFIRMED")
+                code, missing = _post("/api/v1/booking/query", {"request_id": "REQ-NOPE"})
+                self.assertEqual(code, 404)
+
+                # 候补队 + 取消未落账仍占用 + 落账后接上
+                waiter = dict(application, request_id="REQ-HTTP-2", team_id="TEAM-WAIT")
+                _post("/api/v1/booking/apply", {"application": waiter, "now_utc": "2026-01-18T05:05:00Z"})
+                code, swept = _post("/api/v1/booking/sweep", {"now_utc": "2026-01-18T11:20:00Z"})
+                self.assertEqual(code, 200)
+                self.assertEqual(len(swept["waitlisted"]), 1)
+
+                code, cancelled = _post(
+                    "/api/v1/booking/cancel",
+                    {"request_id": "REQ-HTTP-1", "now_utc": "2026-01-18T11:25:00Z"},
+                )
+                self.assertEqual(code, 200)
+                self.assertEqual(cancelled["order"]["status"], "CANCEL_PENDING")
+                code, still = _post("/api/v1/booking/query", {"request_id": "REQ-HTTP-2"})
+                self.assertEqual(still["order"]["status"], "WAITLISTED")
+
+                code, settled = _post(
+                    "/api/v1/booking/settle",
+                    {"request_id": "REQ-HTTP-1", "now_utc": "2026-01-18T11:30:00Z"},
+                )
+                self.assertEqual(code, 200)
+                self.assertEqual(settled["order"]["status"], "CANCELLED")
+                code, promoted = _post("/api/v1/booking/query", {"request_id": "REQ-HTTP-2"})
+                self.assertEqual(promoted["order"]["status"], "CONFIRMED")
+                self.assertEqual(promoted["order"]["assigned_pitch_id"], "MYL-BLUE-PILLAR")
+
+                with urllib.request.urlopen(f"{base}/api/v1/booking/orders", timeout=3) as resp:
+                    listing = json.loads(resp.read().decode("utf-8"))
+                    self.assertEqual(listing["count"], 2)
+            finally:
+                srv.shutdown()
+                srv.pipeline.close()
+                srv.server_close()
+
 
 if __name__ == "__main__":
     unittest.main()
