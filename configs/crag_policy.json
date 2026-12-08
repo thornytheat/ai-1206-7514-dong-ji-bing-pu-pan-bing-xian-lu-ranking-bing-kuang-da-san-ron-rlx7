@@ -1,0 +1,38 @@
+{
+  "policy_name": "shuangqiao-midwinter-default",
+  "version": 1,
+  "top_k": 6,
+  "window_size": 3,
+  "max_per_bucket_in_window": 1,
+  "max_consecutive_same_grade": 1,
+  "slope_bucket_weights": {
+    "GENTLE_45_60": 0.2,
+    "STEEP_60_75": 0.35,
+    "VERTICAL_75_85": 0.3,
+    "OVERHANG_MIXED_85P": 0.15
+  },
+  "condition_bucket_weights": {
+    "SOLID_BLUE": 0.4,
+    "BRITTLE_COLD": 0.25,
+    "CANDLE_SHELL": 0.15,
+    "MIXED_DRY": 0.2
+  },
+  "freshness_half_life_hours": 36.0,
+  "freezing_margin_m": 250.0,
+  "allow_over_grade_steps": 0,
+  "rerank_weights": {
+    "safety_prob": 0.62,
+    "freshness": 0.28,
+    "delamination_penalty": 0.25
+  },
+  "temperature": 1.0,
+  "global_melt_blackout_windows": [
+    {
+      "window_id": "south-aspect-afternoon-1",
+      "start": "2026-01-18T13:00:00+08:00",
+      "end": "2026-01-18T16:30:00+08:00",
+      "affected_aspects": ["S", "SW", "SE"],
+      "reason": "午后向阳强日照融冰落冰高发窗"
+    }
+  ]
+}

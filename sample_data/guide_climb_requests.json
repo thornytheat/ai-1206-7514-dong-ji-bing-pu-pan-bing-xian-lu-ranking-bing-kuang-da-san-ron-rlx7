@@ -1,0 +1,31 @@
+{
+  "requests": [
+    {
+      "guide_id": "GUIDE-CHEN-01",
+      "max_wi_grade": "ＷＩ５+",
+      "style_preference": "ALPINE_ANY",
+      "freezing_level_m": 3850.0,
+      "climb_time_utc": "2026-01-18T14:00:00+08:00",
+      "top_k": 6,
+      "notes": "双桥沟午后出队，需严格剔除向阳融冰危险窗并打散坡度"
+    },
+    {
+      "guide_id": "GUIDE-LIN-02",
+      "max_wi_grade": "wi-4",
+      "style_preference": "pure",
+      "freezing_level_m": 3450.0,
+      "climb_time_utc": "2026-01-18T08:30:00Z",
+      "top_k": 4,
+      "notes": "纯冰体验队，零度等温线偏低"
+    },
+    {
+      "guide_id": "GUIDE-BAD-ALT",
+      "max_wi_grade": "WI4",
+      "style_preference": "PURE_ICE",
+      "freezing_level_m": -120.0,
+      "climb_time_utc": "2026-01-18T05:00:00Z",
+      "top_k": 4,
+      "notes": "海拔传感器异常负值样例"
+    }
+  ]
+}

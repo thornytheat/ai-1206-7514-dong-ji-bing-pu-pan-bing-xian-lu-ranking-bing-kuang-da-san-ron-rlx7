@@ -1,0 +1,85 @@
+{
+  "scenario_name": "high_offset_zero_var_and_melt_boundaries",
+  "telemetry_offset_batch": [
+    {
+      "pitch_id": "OFF-ICE-01",
+      "name": "高海拔传感器偏移线1",
+      "crag_sector": "婆缪峰",
+      "wi_grade": "WI4",
+      "ice_style": "PURE_ICE",
+      "slope_bucket": "STEEP_60_75",
+      "ice_condition": "SOLID_BLUE",
+      "aspect": "N",
+      "ice_thickness_cm": 100048.12,
+      "ice_surface_temp_c": -10.0,
+      "slope_angle_deg": 67.5,
+      "elevation_m": 4100.0,
+      "candlestick_ratio": 0.08,
+      "delamination_risk": 0.05,
+      "ice_age_hours": 9.0,
+      "solar_melt_windows": [
+        {"start": "2026-01-18T06:00:00Z", "end": "2026-01-18T08:00:00Z", "severity": "HIGH"}
+      ]
+    },
+    {
+      "pitch_id": "OFF-ICE-02",
+      "name": "高海拔传感器偏移线2",
+      "crag_sector": "婆缪峰",
+      "wi_grade": "WI5",
+      "ice_style": "PURE_ICE",
+      "slope_bucket": "VERTICAL_75_85",
+      "ice_condition": "BRITTLE_COLD",
+      "aspect": "NE",
+      "ice_thickness_cm": 100048.18,
+      "ice_surface_temp_c": -10.0,
+      "slope_angle_deg": 81.0,
+      "elevation_m": 4120.0,
+      "candlestick_ratio": 0.11,
+      "delamination_risk": 0.07,
+      "ice_age_hours": 15.0,
+      "solar_melt_windows": [
+        {"start": "2026-01-18T14:00:00+08:00", "end": "2026-01-18T16:00:00+08:00", "severity": "CRITICAL"}
+      ]
+    },
+    {
+      "pitch_id": "OFF-ICE-03",
+      "name": "高海拔传感器偏移线3",
+      "crag_sector": "猎人峰",
+      "wi_grade": "WI3",
+      "ice_style": "PURE_ICE",
+      "slope_bucket": "GENTLE_45_60",
+      "ice_condition": "SOLID_BLUE",
+      "aspect": "NW",
+      "ice_thickness_cm": 100048.25,
+      "ice_surface_temp_c": -10.0,
+      "slope_angle_deg": 55.0,
+      "elevation_m": 3950.0,
+      "candlestick_ratio": 0.04,
+      "delamination_risk": 0.03,
+      "ice_age_hours": 4.0,
+      "solar_melt_windows": [
+        {"start": "2026-01-18T04:00:00Z", "end": "2026-01-18T06:00:00Z", "severity": "LOW"}
+      ]
+    },
+    {
+      "pitch_id": "OFF-ICE-04",
+      "name": "跨时区干攀混合线",
+      "crag_sector": "四姑娘山长坪沟",
+      "wi_grade": "WI5",
+      "ice_style": "MIXED_ROCK_ICE",
+      "slope_bucket": "OVERHANG_MIXED_85P",
+      "ice_condition": "MIXED_DRY",
+      "aspect": "N",
+      "ice_thickness_cm": 100048.31,
+      "ice_surface_temp_c": -10.0,
+      "slope_angle_deg": 89.0,
+      "elevation_m": 4050.0,
+      "candlestick_ratio": 0.16,
+      "delamination_risk": 0.12,
+      "ice_age_hours": 24.0,
+      "solar_melt_windows": [
+        {"start": "2026-01-17T22:00:00-07:00", "end": "2026-01-18T00:00:00-07:00", "severity": "MODERATE"}
+      ]
+    }
+  ]
+}

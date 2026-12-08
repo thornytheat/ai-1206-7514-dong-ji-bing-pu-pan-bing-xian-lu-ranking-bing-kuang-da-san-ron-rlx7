@@ -1,0 +1,15 @@
+[build-system]
+requires = []
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ice-climb-rank"
+version = "0.1.0"
+description = "Winter icefall climbing route ranking, slope/ice-condition diversity scattering, and solar-melt hazard reranking"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

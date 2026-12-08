@@ -1,0 +1,29 @@
+{
+  "k": 4,
+  "queries": [
+    {
+      "query_id": "Q-SHUANGQIAO-AM",
+      "wi_bucket": "WI4-5",
+      "predicted": ["SQG-DRAGON-P1", "MYL-BLUE-PILLAR", "SQG-BUDDHA-P2", "BPG-WHITE-CURTAIN"],
+      "relevance": {"SQG-DRAGON-P1": 3, "MYL-BLUE-PILLAR": 3, "SQG-BUDDHA-P2": 2, "BPG-WHITE-CURTAIN": 1}
+    },
+    {
+      "query_id": "Q-NO-SAFE-ICE",
+      "wi_bucket": "WI6-7",
+      "predicted": ["SQG-SUNWARD-P1", "SQG-CRACK-M6"],
+      "relevance": {}
+    },
+    {
+      "query_id": "Q-MELT-ALL-BLOCKED",
+      "wi_bucket": "WI2-3",
+      "predicted": [],
+      "relevance": {"SQG-MIRROR-P1": 3, "BPG-COULOIR-P1": 2}
+    },
+    {
+      "query_id": "Q-ZERO-HIT-SLICE",
+      "wi_bucket": "WI4-5",
+      "predicted": ["SQG-SUNWARD-P1", "SQG-CRACK-M6"],
+      "relevance": {"SQG-DRAGON-P1": 3, "MYL-BLUE-PILLAR": 2}
+    }
+  ]
+}

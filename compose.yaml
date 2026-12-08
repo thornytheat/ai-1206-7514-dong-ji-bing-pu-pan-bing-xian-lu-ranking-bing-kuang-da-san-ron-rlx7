@@ -1,0 +1,19 @@
+services:
+  ice-climb-rank:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "20014:8000"
+    environment:
+      ICE_CLIMB_VAULT_DB: /tmp/crag_policy_vault.sqlite
+      ICE_CLIMB_CONFIG_DIR: /app/configs
+      ICE_CLIMB_SAMPLE_DIR: /app/sample_data
+      ICE_CLIMB_HOST: 0.0.0.0
+      ICE_CLIMB_PORT: 8000
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
